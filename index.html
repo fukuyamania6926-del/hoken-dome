@@ -147,6 +147,8 @@ const COV_PRESET = {
 };
 const USES = ['社用車','代車','レンタカー','積載車','回送','その他'];
 const WARN_DAYS = 60;
+const GRADE_LIST = ['7S','6S','6A','6B','6C','6D','6E','6F'].concat(Array.from({length:20},(_,i)=>String(20-i)));
+function vGrade(v){ const p=P(v.policyId)||{}; return v.grade||p.grade||''; }
 
 /* =========================================================
    データ層（Firestore / ローカル）
@@ -343,7 +345,7 @@ function policyTable(list){
   return `<div style="overflow-x:auto"><table>
   <tr><th>種類</th><th>契約名</th><th class="hide-sp">保険会社</th><th class="hide-sp">証券番号</th><th>保険期間</th><th class="money hide-sp">保険料</th><th>状態</th></tr>
   ${list.map(p=>{const s=policyStatus(p); return `<tr class="click" onclick="go('policy:${p.id}')">
-    <td>${typeTag(p.type)}</td><td><b>${esc(policyName(p))}</b>${p.type==='auto'?`<div class="muted">${p.grade?esc(p.grade)+'等級　':''}${(activeVehicles(p.id)[0]||{}).use||''}</div>`:''}</td>
+    <td>${typeTag(p.type)}</td><td><b>${esc(policyName(p))}</b>${p.type==='auto'?`<div class="muted">${activeVehicles(p.id).length>1?activeVehicles(p.id).length+'台':((p.grade||(activeVehicles(p.id)[0]||{}).grade)?esc(p.grade||activeVehicles(p.id)[0].grade)+'等級　':'')+((activeVehicles(p.id)[0]||{}).use||'')}</div>`:''}</td>
     <td class="hide-sp">${esc(p.insurer)}</td><td class="hide-sp">${esc(p.policyNo)}</td>
     <td>${fd(p.start)}〜${fd(p.end)}</td><td class="money hide-sp">${yen(p.premium)}</td>
     <td><span class="tag ${s.c}">${s.t}</span></td></tr>`;}).join('')}
@@ -373,7 +375,7 @@ function renderPolicy(id){
   const covs = (p.coverages||[]).filter(c=>c.item);
   let vehHtml = '';
   if(p.type==='auto'){
-    const vs = state.vehicles.filter(v=>v.policyId===p.id).sort((a,b)=>(a.status==='active'?0:1)-(b.status==='active'?0:1) || (a.plate||'').localeCompare(b.plate||''));
+    const vs = state.vehicles.filter(v=>v.policyId===p.id).sort((a,b)=>(a.status==='active'?0:1)-(b.status==='active'?0:1) || (Number(a.detailNo)||99)-(Number(b.detailNo)||99) || (a.plate||'').localeCompare(b.plate||''));
     const chs = state.changes.filter(c=>c.policyId===p.id).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
     vehHtml = `
     <div class="card">
@@ -391,7 +393,7 @@ function renderPolicy(id){
     ${typeTag(p.type)} <h2 style="margin:0;font-size:17px">${esc(policyName(p))}</h2>
     <span class="tag ${s.c}">${s.t}</span><span class="sp"></span>
     ${!next?`<button class="btn" onclick="openRenew('${p.id}')">📄 更新証券を登録</button>`:''}
-    ${p.type==='auto'?`<button class="btn" onclick="copyPolicy('${p.id}')">📋 この内容で別の車を登録</button>`:''}
+    ${p.type==='auto' && activeVehicles(p.id).length<=1?`<button class="btn" onclick="copyPolicy('${p.id}')">📋 この内容で別の車を登録</button>`:''}
     <button class="btn" onclick="openPolicy('${p.id}')">編集</button>
   </div>
   <div class="card">
@@ -400,7 +402,7 @@ function renderPolicy(id){
       <div>証券番号</div><div>${esc(p.policyNo)||'—'}</div>
       <div>保険期間</div><div>${fd(p.start)} 〜 ${fd(p.end)}</div>
       <div>年間保険料</div><div>${yen(p.premium)}　${esc(p.payment||'')}</div>
-      ${p.type==='auto'?`<div>等級</div><div>${p.grade?esc(p.grade)+'等級':'—'}${p.accidentYears?'　<span class="muted">事故有係数 残り'+esc(p.accidentYears)+'年</span>':''}　<span class="muted">${esc(p.fleet||'')}</span></div>`:''}
+      ${p.type==='auto'?`<div>等級</div><div>${p.grade?esc(p.grade)+'等級':(activeVehicles(p.id).length>1?'車ごと（下の一覧）':'—')}${p.accidentYears?'　<span class="muted">事故有係数 残り'+esc(p.accidentYears)+'年</span>':''}　<span class="muted">${esc(p.fleet||'')}</span></div>`:''}
       ${p.type==='fire'?`<div>所在地・建物</div><div>${esc(p.location||'—')}</div>`:''}
       <div>契約者／被保険者</div><div>${esc(p.insured)||'—'}</div>
       <div>代理店</div><div>${esc(p.agent)||'—'}${p.agentPerson?'　担当：'+esc(p.agentPerson):''}<br><span class="muted">${p.agentTel?'TEL '+esc(p.agentTel):''}　${p.agentFax?'FAX '+esc(p.agentFax):''}</span></div>
@@ -439,7 +441,7 @@ function openPolicy(id, type, base){
       <div><label>払込方法</label><select id="f_payment">${['','一括払','月払','年払','口座振替（月）','クレジット'].map(o=>`<option ${p.payment===o?'selected':''}>${o}</option>`).join('')}</select></div>
       ${f('insured','契約者／被保険者')}
       ${type==='auto'?`<div><label>契約形態</label><select id="f_fleet">${['ノンフリート（多数割引）','ノンフリート','フリート'].map(o=>`<option ${p.fleet===o?'selected':''}>${o}</option>`).join('')}</select></div>
-        <div><label>ノンフリート等級</label><select id="f_grade"><option value="">—</option>${['7S','6S','6A','6B','6C','6D','6E','6F'].concat(Array.from({length:20},(_,i)=>String(20-i))).map(g=>`<option value="${g}" ${String(p.grade)===g?'selected':''}>${g}等級</option>`).join('')}</select></div>
+        <div><label>ノンフリート等級（1台契約のとき）</label><select id="f_grade"><option value="">—（車ごとに入力）</option>${['7S','6S','6A','6B','6C','6D','6E','6F'].concat(Array.from({length:20},(_,i)=>String(20-i))).map(g=>`<option value="${g}" ${String(p.grade)===g?'selected':''}>${g}等級</option>`).join('')}</select></div>
         <div><label>事故有係数適用期間（残り年数）</label><input id="f_accidentYears" type="number" min="0" max="6" value="${esc(p.accidentYears||'')}" placeholder="なければ空欄"></div>`:''}
       ${type==='fire'?`<div class="full"><label>所在地・建物（構造・面積など）</label><input id="f_location" value="${esc(p.location||'')}" placeholder="例：嘉麻市山野631-5　鉄骨造 平屋"></div>`:''}
     </div>
@@ -537,11 +539,12 @@ async function delPolicy(id){
 function vehicleTable(vs, showPolicy=true){
   if(!vs.length) return '<div class="empty">車両がありません</div>';
   return `<div style="overflow-x:auto"><table>
-  <tr><th>ナンバー</th><th>車名</th><th class="hide-sp">用途</th>${showPolicy?'<th class="hide-sp">契約</th>':''}<th class="hide-sp">車両保険</th><th>付保期間</th><th></th></tr>
+  <tr><th class="hide-sp">明細</th><th>ナンバー</th><th>車名</th><th class="hide-sp">等級</th><th class="hide-sp">用途</th>${showPolicy?'<th class="hide-sp">契約</th>':''}<th class="hide-sp">車両保険</th><th class="hide-sp">車検満了</th><th>付保期間</th><th></th></tr>
   ${vs.map(v=>`<tr class="click ${v.status!=='active'?'removed':''}" onclick="openVehicle('${v.id}')">
-    <td><b>${esc(v.plate||'—')}</b></td><td>${esc(v.carName)}<div class="muted">${esc(v.model||'')}</div></td>
-    <td class="hide-sp">${esc(v.use||'')}</td>${showPolicy?`<td class="hide-sp">${esc(policyName(P(v.policyId)))}</td>`:''}
+    <td class="hide-sp">${esc(v.detailNo||'')}</td><td><b>${esc(v.plate||'—')}</b></td><td>${esc(v.carName)}<div class="muted">${esc(v.model||'')}</div></td>
+    <td class="hide-sp">${vGrade(v)?esc(vGrade(v))+'等級':'—'}</td><td class="hide-sp">${esc(v.use||'')}</td>${showPolicy?`<td class="hide-sp">${esc(policyName(P(v.policyId)))}</td>`:''}
     <td class="hide-sp">${esc(v.vehicleIns||'—')}${v.vehicleAmount?'<div class="muted">'+esc(v.vehicleAmount)+'</div>':''}</td>
+    <td class="hide-sp">${v.shaken?`<span style="color:${daysUntil(v.shaken)<0?'var(--ng)':daysUntil(v.shaken)<=60?'var(--warn)':'inherit'}">${fd(v.shaken)}</span>`:'—'}</td>
     <td>${fd(v.addedDate)}〜${v.status!=='active'?fd(v.removedDate):''}</td>
     <td>${v.status==='active'?'<span class="tag s-ok">付保中</span>':v.status==='expired'?'<span class="tag s-gray">更新で引継</span>':'<span class="tag s-gray">外した</span>'}</td></tr>`).join('')}
   </table></div>`;
@@ -580,6 +583,9 @@ function drawVehicles(){
 function vehicleFields(pre, v={}){
   const f=(k,l,t='text',ph='')=>`<div><label>${l}</label><input id="${pre}${k}" type="${t}" value="${esc(v[k]||'')}" placeholder="${ph}"></div>`;
   return `<div class="grid">
+    ${f('detailNo','明細番号','text','明細付契約の場合')}
+    <div><label>ノンフリート等級</label><select id="${pre}grade"><option value="">—（契約と同じ）</option>${GRADE_LIST.map(g=>`<option value="${g}" ${String(v.grade||'')===g?'selected':''}>${g}等級</option>`).join('')}</select></div>
+    ${f('shaken','車検満了日','date')}
     ${f('plate','ナンバー','text','例：筑豊 500 あ 12-34')}
     ${f('carName','車名','text','例：ハイエース')}
     ${f('model','型式','text','例：3BA-TRH200V')}
@@ -595,7 +601,7 @@ function vehicleFields(pre, v={}){
   </div>`;
 }
 function readVehicle(pre){
-  const o={}; ['plate','carName','model','chassisNo','firstReg','use','vehicleIns','vehicleAmount','deductible','driverLimit','premium','notes']
+  const o={}; ['detailNo','grade','shaken','plate','carName','model','chassisNo','firstReg','use','vehicleIns','vehicleAmount','deductible','driverLimit','premium','notes']
     .forEach(k=>{ const e=document.getElementById(pre+k); if(e) o[k]=e.value.trim(); });
   return o;
 }
@@ -631,7 +637,7 @@ async function delVehicle(id){
   if(!confirm('この車両の記録を完全に削除します（入替履歴の記録は残ります）。\n普段は「入替」で外す操作をおすすめします。削除しますか？')) return;
   await Store.del('vehicles', id); closeModal(); toast('削除しました'); go(cur);
 }
-function snap(v){ return v ? {plate:v.plate||'', carName:v.carName||'', model:v.model||'', chassisNo:v.chassisNo||'', firstReg:v.firstReg||'', use:v.use||'', vehicleIns:v.vehicleIns||'', vehicleAmount:v.vehicleAmount||'', deductible:v.deductible||'', driverLimit:v.driverLimit||''} : null; }
+function snap(v){ return v ? {detailNo:v.detailNo||'', grade:v.grade||'', plate:v.plate||'', carName:v.carName||'', model:v.model||'', chassisNo:v.chassisNo||'', firstReg:v.firstReg||'', use:v.use||'', vehicleIns:v.vehicleIns||'', vehicleAmount:v.vehicleAmount||'', deductible:v.deductible||'', driverLimit:v.driverLimit||''} : null; }
 
 /* =========================================================
    入替
@@ -651,8 +657,8 @@ function openChange(policyId){
     <div id="c_addNote" class="muted" style="display:none;margin-top:10px">※ノンフリートで1台増やすときは別の証券になるので、「自動車保険 → ＋ 契約を登録」か契約画面の「📋 この内容で別の車を登録」から登録してください。</div>
     <div id="c_outBox" class="box-out" style="margin-top:14px">
       <b>外す車両</b>
-      <select id="c_out" style="margin-top:6px" onchange="chgCopy()">${autos.flatMap(p=>activeVehicles(p.id).map(v=>`<option value="${v.id}" ${p.id===pid?'selected':''}>${esc(vLabel(v))}（${esc(v.use||'')}・${p.grade?esc(p.grade)+'等級・':''}${fd(p.end)}満期）</option>`)).join('')||'<option value="">（付保中の車両がありません）</option>'}</select>
-      <div class="muted" style="margin-top:4px">ノンフリートは、外す車の契約（証券番号・等級）をそのまま入れる車に引き継ぎます。</div>
+      <select id="c_out" style="margin-top:6px" onchange="chgCopy()">${autos.flatMap(p=>activeVehicles(p.id).map(v=>`<option value="${v.id}" ${p.id===pid?'selected':''}>${esc(vLabel(v))}（${v.detailNo?'明細'+esc(v.detailNo)+'・':''}${vGrade(v)?esc(vGrade(v))+'等級・':''}${esc(v.use||'')}）</option>`)).join('')||'<option value="">（付保中の車両がありません）</option>'}</select>
+      <div class="muted" style="margin-top:4px">外す車の明細番号・等級は、そのまま入れる車に引き継ぎます。</div>
     </div>
     <div id="c_inBox" class="box-in" style="margin-top:14px">
       <div class="row"><b>入れる車両</b><span class="sp"></span>
@@ -691,6 +697,7 @@ async function saveChange(){
   let inV = null;
   if(kind!=='削除'){
     inV = {...readVehicle('n_'), policyId:pid, status:'active', addedDate:date};
+    if(kind==='入替' && outV){ inV.detailNo = outV.detailNo||''; inV.grade = outV.grade||''; inV.accidentYears = outV.accidentYears||''; }
     if(!inV.plate && !inV.carName){ alert('入れる車両のナンバーか車名を入力してください'); return; }
     if(!inV.plate && !confirm('ナンバーが未入力です（登録前の車など）。このまま登録しますか？\n後から車両の画面で入力できます。')) return;
   }
@@ -791,35 +798,36 @@ function printChange(id){
     <table>
       <tr><th>保険会社</th><td>${esc(p.insurer||'')}</td></tr>
       <tr><th>証券番号</th><td>${esc(p.policyNo||'')}</td></tr>
-      <tr><th>ノンフリート等級</th><td>${p.grade?esc(p.grade)+'等級':''}</td></tr>
+      ${(c.outSnap||c.inSnap||{}).detailNo?`<tr><th>明細番号</th><td>${esc((c.outSnap||c.inSnap).detailNo)}</td></tr>`:''}
+      <tr><th>ノンフリート等級</th><td>${(c.outSnap&&c.outSnap.grade)||p.grade?esc((c.outSnap&&c.outSnap.grade)||p.grade)+'等級':''}</td></tr>
       <tr><th>契約者</th><td>${esc(p.insured||SHOP.name)}</td></tr>
       <tr><th>異動日</th><td>${c.date?c.date.replace(/^(\d+)-(\d+)-(\d+)$/,(m,y,mo,da)=>`${y}年${Number(mo)}月${Number(da)}日`):''}${c.time?'　'+esc(c.time)+' から':''}</td></tr>
     </table>
     ${c.outSnap?`<div class="lbl">■ 外す車両</div><table>${vrow(c.outSnap)}</table>`:''}
     ${c.inSnap?`<div class="lbl">■ 入れる車両</div><table>${vrow(c.inSnap)}${cond}</table>`:''}
-    ${c.kind==='入替'?`<p>ノンフリート等級${p.grade?'（'+esc(p.grade)+'等級）':''}は入替前の契約を引き継ぎ、補償内容も同条件でお願いいたします。</p>`:''}
+    ${c.kind==='入替'?`<p>ノンフリート等級${((c.outSnap&&c.outSnap.grade)||p.grade)?'（'+esc((c.outSnap&&c.outSnap.grade)||p.grade)+'等級）':''}は入替前の明細を引き継ぎ、補償内容も同条件でお願いいたします。</p>`:''}
     ${c.kind==='削除'?'<p>上記車両の削除（解約）手続きをお願いいたします。中断証明書の発行が可能な場合はあわせてお願いいたします。</p>':''}
     ${c.notes?`<p>備考：${esc(c.notes)}</p>`:''}
     <p style="margin-top:20px">お手数ですが、異動承認書の発行をよろしくお願いいたします。</p>
   </div>`);
 }
 function printVehicleList(pid){
-  const p = P(pid), vs = activeVehicles(pid).sort((a,b)=>(a.plate||'').localeCompare(b.plate||'','ja'));
+  const p = P(pid), vs = activeVehicles(pid).sort((a,b)=>(Number(a.detailNo)||99)-(Number(b.detailNo)||99) || (a.plate||'').localeCompare(b.plate||'','ja'));
   doPrint(`<div class="p-list">
     <h1>付保車両一覧　${esc(policyName(p))}</h1>
     <div style="margin-bottom:8px">${esc(p.insurer||'')}　証券番号 ${esc(p.policyNo||'')}　保険期間 ${fd(p.start)}〜${fd(p.end)}　／　${fd(today())} 現在 ${vs.length}台</div>
-    <table><tr><th>No</th><th>登録番号</th><th>車名</th><th>型式</th><th>車台番号</th><th>用途</th><th>車両保険</th><th>免責</th><th>付保開始</th></tr>
-    ${vs.map((v,i)=>`<tr><td>${i+1}</td><td>${esc(v.plate)}</td><td>${esc(v.carName)}</td><td>${esc(v.model)}</td><td>${esc(v.chassisNo)}</td><td>${esc(v.use)}</td><td>${esc(v.vehicleIns)} ${esc(v.vehicleAmount||'')}</td><td>${esc(v.deductible)}</td><td>${fd(v.addedDate)}</td></tr>`).join('')}
+    <table><tr><th>明細</th><th>登録番号</th><th>車名</th><th>型式</th><th>車台番号</th><th>等級</th><th>車両保険</th><th>免責</th><th>付保開始</th></tr>
+    ${vs.map((v,i)=>`<tr><td>${esc(v.detailNo||i+1)}</td><td>${esc(v.plate)}</td><td>${esc(v.carName)}</td><td>${esc(v.model)}</td><td>${esc(v.chassisNo)}</td><td>${esc(vGrade(v))}</td><td>${esc(v.vehicleIns)} ${esc(v.vehicleAmount||'')}</td><td>${esc(v.deductible)}</td><td>${fd(v.addedDate)}</td></tr>`).join('')}
     </table></div>`);
 }
 
 function printAllVehicles(){
-  const rows = state.policies.filter(p=>p.type==='auto' && isLive(p)).flatMap(p=>activeVehicles(p.id).map(v=>({v,p}))).sort((a,b)=>(a.p.end||'').localeCompare(b.p.end||''));
+  const rows = state.policies.filter(p=>p.type==='auto' && isLive(p)).flatMap(p=>activeVehicles(p.id).map(v=>({v,p}))).sort((a,b)=>(a.p.end||'').localeCompare(b.p.end||'') || (Number(a.v.detailNo)||99)-(Number(b.v.detailNo)||99));
   doPrint(`<div class="p-list">
     <h1>社用車 任意保険一覧</h1>
-    <div style="margin-bottom:8px">${fd(today())} 現在　${rows.length}台　年間保険料合計 ${rows.reduce((s,r)=>s+(Number(r.p.premium)||0),0).toLocaleString()}円</div>
-    <table><tr><th>No</th><th>登録番号</th><th>車名</th><th>用途</th><th>保険会社</th><th>証券番号</th><th>等級</th><th>保険期間</th><th>車両保険</th><th>運転者条件</th><th>保険料</th></tr>
-    ${rows.map(({v,p},i)=>`<tr><td>${i+1}</td><td>${esc(v.plate)}</td><td>${esc(v.carName)}</td><td>${esc(v.use)}</td><td>${esc(p.insurer)}</td><td>${esc(p.policyNo)}</td><td>${esc(p.grade)}</td><td>${fd(p.start)}〜${fd(p.end)}</td><td>${esc(v.vehicleIns)} ${esc(v.vehicleAmount||'')}</td><td>${esc(v.driverLimit)}</td><td style="text-align:right">${p.premium?Number(p.premium).toLocaleString():''}</td></tr>`).join('')}
+    <div style="margin-bottom:8px">${fd(today())} 現在　${rows.length}台　年間保険料合計 ${[...new Set(rows.map(r=>r.p))].reduce((s,p)=>s+(Number(p.premium)||0),0).toLocaleString()}円</div>
+    <table><tr><th>No</th><th>証券番号</th><th>明細</th><th>登録番号</th><th>車名</th><th>型式</th><th>車台番号</th><th>等級</th><th>車検満了</th><th>保険期間</th><th>車両保険</th><th>運転者条件</th><th>保険料</th></tr>
+    ${rows.map(({v,p},i)=>`<tr><td>${i+1}</td><td>${esc(p.policyNo)}</td><td>${esc(v.detailNo)}</td><td>${esc(v.plate)}</td><td>${esc(v.carName)}</td><td>${esc(v.model)}</td><td>${esc(v.chassisNo)}</td><td>${esc(vGrade(v))}</td><td>${fd(v.shaken)}</td><td>${fd(p.start)}〜${fd(p.end)}</td><td>${esc(v.vehicleIns)} ${esc(v.vehicleAmount||'')}</td><td>${esc(v.driverLimit)}</td><td style="text-align:right">${v.premium?Number(v.premium).toLocaleString():''}</td></tr>`).join('')}
     </table></div>`);
 }
 
@@ -856,8 +864,8 @@ async function importJSON(file){
 function csv(rows){ return '\uFEFF'+rows.map(r=>r.map(x=>`"${String(x??'').replace(/"/g,'""')}"`).join(',')).join('\r\n'); }
 function exportVehiclesCSV(){
   const vs = state.vehicles.filter(v=>v.status==='active');
-  download(`付保車両_${today()}.csv`, csv([['契約','保険会社','証券番号','等級','登録番号','車名','型式','車台番号','初度登録','用途','車両保険','車両保険金額','免責','運転者条件','保険料','付保開始','メモ'],
-    ...vs.map(v=>{const p=P(v.policyId)||{}; return [policyName(p),p.insurer,p.policyNo,p.grade,v.plate,v.carName,v.model,v.chassisNo,v.firstReg,v.use,v.vehicleIns,v.vehicleAmount,v.deductible,v.driverLimit,v.premium,v.addedDate,v.notes];})]), 'text/csv');
+  download(`付保車両_${today()}.csv`, csv([['契約','保険会社','証券番号','明細番号','等級','車検満了','登録番号','車名','型式','車台番号','初度登録','用途','車両保険','車両保険金額','免責','運転者条件','保険料','付保開始','メモ'],
+    ...vs.map(v=>{const p=P(v.policyId)||{}; return [policyName(p),p.insurer,p.policyNo,v.detailNo,vGrade(v),v.shaken,v.plate,v.carName,v.model,v.chassisNo,v.firstReg,v.use,v.vehicleIns,v.vehicleAmount,v.deductible,v.driverLimit,v.premium,v.addedDate,v.notes];})]), 'text/csv');
 }
 function exportPoliciesCSV(){
   download(`保険契約_${today()}.csv`, csv([['種類','契約名','保険会社','証券番号','始期','満期','年間保険料','払込方法','代理店','担当','代理店TEL','状態'],
