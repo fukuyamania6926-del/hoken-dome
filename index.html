@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>保険管理 | カースタジオドーム</title>
+<script src="firebase-config.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<style>
+:root{
+  --bg:#f4f6f8; --card:#fff; --ink:#1f2933; --sub:#616e7c; --line:#dde3ea;
+  --pri:#1d4e89; --pri-l:#e6eef8; --ok:#2f855a; --ok-l:#e6f4ec;
+  --warn:#b7791f; --warn-l:#fdf3e1; --ng:#c53030; --ng-l:#fdeaea;
+  --auto:#1d4e89; --fire:#c05621; --liab:#6b46c1;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Hiragino Kaku Gothic ProN","Yu Gothic UI","Meiryo",sans-serif;background:var(--bg);color:var(--ink);font-size:14px}
+button{font-family:inherit;font-size:14px;cursor:pointer}
+input,select,textarea{font-family:inherit;font-size:14px;padding:7px 9px;border:1px solid var(--line);border-radius:6px;width:100%;background:#fff}
+textarea{min-height:60px;resize:vertical}
+label{display:block;font-size:12px;color:var(--sub);margin-bottom:3px}
+header{background:var(--pri);color:#fff;padding:10px 16px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+header h1{font-size:17px;margin:0;font-weight:600}
+header .mode{font-size:11px;background:rgba(255,255,255,.18);padding:2px 8px;border-radius:10px}
+nav{display:flex;gap:2px;background:#fff;border-bottom:1px solid var(--line);padding:0 12px;overflow-x:auto}
+nav button{border:none;background:none;padding:12px 14px;color:var(--sub);border-bottom:3px solid transparent;white-space:nowrap}
+nav button.on{color:var(--pri);border-bottom-color:var(--pri);font-weight:600}
+main{max-width:1200px;margin:0 auto;padding:16px}
+.btn{border:1px solid var(--line);background:#fff;border-radius:6px;padding:7px 14px;color:var(--ink)}
+.btn:hover{background:#f0f3f6}
+.btn.pri{background:var(--pri);color:#fff;border-color:var(--pri)}
+.btn.pri:hover{background:#173f6f}
+.btn.ng{color:var(--ng);border-color:#f0c4c4}
+.btn.sm{padding:4px 10px;font-size:12px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.sp{flex:1}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
+.card h2{font-size:15px;margin:0 0 12px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px}
+.stat{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px}
+.stat .k{font-size:12px;color:var(--sub)}
+.stat .v{font-size:24px;font-weight:700;margin-top:4px}
+.stat .v small{font-size:13px;font-weight:400;color:var(--sub)}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:8px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--sub);font-weight:600;background:#fafbfc}
+tr.click{cursor:pointer}
+tr.click:hover td{background:#f7f9fb}
+tr.removed td{color:#9aa5b1}
+.tag{display:inline-block;font-size:11px;padding:2px 8px;border-radius:10px;white-space:nowrap}
+.t-auto{background:#e6eef8;color:var(--auto)}
+.t-fire{background:#fdeee3;color:var(--fire)}
+.t-liab{background:#efe9fa;color:var(--liab)}
+.s-ok{background:var(--ok-l);color:var(--ok)}
+.s-warn{background:var(--warn-l);color:var(--warn)}
+.s-ng{background:var(--ng-l);color:var(--ng)}
+.s-gray{background:#eef1f4;color:var(--sub)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px 14px}
+.grid .full{grid-column:1/-1}
+.muted{color:var(--sub);font-size:12px}
+.empty{color:var(--sub);text-align:center;padding:24px}
+.kv{display:grid;grid-template-columns:120px 1fr;gap:6px 12px;font-size:13px}
+.kv div:nth-child(odd){color:var(--sub)}
+.cov-row{display:grid;grid-template-columns:1.3fr 1fr 1fr 32px;gap:6px;margin-bottom:6px}
+.money{text-align:right;font-variant-numeric:tabular-nums}
+/* modal */
+.ov{position:fixed;inset:0;background:rgba(15,23,42,.45);display:flex;align-items:flex-start;justify-content:center;z-index:50;overflow-y:auto;padding:30px 10px}
+.modal{background:#fff;border-radius:12px;width:100%;max-width:780px;padding:20px;box-shadow:0 10px 40px rgba(0,0,0,.2)}
+.modal h3{margin:0 0 14px;font-size:16px}
+.modal .foot{display:flex;gap:8px;justify-content:flex-end;margin-top:18px;border-top:1px solid var(--line);padding-top:14px}
+.sec{font-size:13px;font-weight:600;color:var(--pri);margin:16px 0 8px;border-left:3px solid var(--pri);padding-left:8px}
+.box-out{background:var(--ng-l);border-radius:8px;padding:12px}
+.box-in{background:var(--ok-l);border-radius:8px;padding:12px}
+/* login */
+#login{max-width:360px;margin:80px auto;background:#fff;padding:28px;border-radius:12px;border:1px solid var(--line)}
+#login h2{margin:0 0 6px;font-size:18px}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#1f2933;color:#fff;padding:10px 20px;border-radius:8px;z-index:99;font-size:13px}
+#printArea{display:none}
+@media (max-width:640px){
+  main{padding:10px}
+  .hide-sp{display:none}
+  .kv{grid-template-columns:100px 1fr}
+}
+@media print{
+  body{background:#fff}
+  header,nav,main,.ov,.toast{display:none!important}
+  #printArea{display:block}
+  @page{size:A4;margin:14mm}
+}
+.p-doc{font-size:12pt;color:#000}
+.p-doc h1{text-align:center;font-size:20pt;letter-spacing:.3em;margin:0 0 18px;border-bottom:3px double #000;padding-bottom:8px}
+.p-doc table{border-collapse:collapse;width:100%;margin-bottom:12px}
+.p-doc th,.p-doc td{border:1px solid #000;padding:6px 8px;font-size:11pt;background:none;color:#000}
+.p-doc th{background:#eee;width:25%}
+.p-doc .hd{display:flex;justify-content:space-between;margin-bottom:14px}
+.p-doc .to{font-size:14pt;border-bottom:1px solid #000;padding-bottom:4px;min-width:55%}
+.p-doc .from{text-align:right;font-size:10.5pt;line-height:1.6}
+.p-doc .lbl{font-weight:bold;margin:14px 0 4px;font-size:12pt}
+.p-list{font-size:9.5pt;color:#000}
+.p-list h1{font-size:15pt;margin:0 0 4px}
+.p-list table{border-collapse:collapse;width:100%}
+.p-list th,.p-list td{border:1px solid #555;padding:4px 5px;font-size:9pt;background:none;color:#000}
+.p-list th{background:#eee}
+</style>
+</head>
+<body>
+
+<div id="login" style="display:none">
+  <h2>保険管理</h2>
+  <p class="muted">カースタジオドーム　アクセスコードを入力してください</p>
+  <input id="codeIn" type="password" placeholder="アクセスコード" onkeydown="if(event.key==='Enter')login()">
+  <div style="margin-top:12px"><button class="btn pri" style="width:100%" onclick="login()">開く</button></div>
+  <p id="loginMsg" class="muted" style="color:var(--ng)"></p>
+</div>
+
+<div id="app" style="display:none">
+<header>
+  <h1>🛡 保険管理　カースタジオドーム</h1>
+  <span class="mode" id="modeLabel"></span>
+  <span class="sp"></span>
+  <button class="btn sm" onclick="logout()">ログアウト</button>
+</header>
+<nav id="nav"></nav>
+<main id="main"></main>
+</div>
+
+<div id="printArea"></div>
+
+<script>
+/* =========================================================
+   設定
+   ========================================================= */
+const SHOP = {
+  name:'カースタジオドーム', addr:'福岡県嘉麻市山野631-5',
+  tel:'0948-80-4181', fax:'0948-80-4180'
+};
+const TYPES = {
+  auto:{label:'自動車保険', cls:'t-auto'},
+  fire:{label:'火災保険', cls:'t-fire'},
+  liab:{label:'賠償責任保険', cls:'t-liab'}
+};
+const COV_PRESET = {
+  auto:[['対人賠償','無制限',''],['対物賠償','無制限',''],['人身傷害','',''],['搭乗者傷害','',''],['車両保険','',''],['弁護士費用特約','','']],
+  fire:[['建物','',''],['設備・什器','',''],['商品・在庫','',''],['休業損失','',''],['地震保険','',''],['水災','','']],
+  liab:[['施設賠償','',''],['生産物賠償（PL）','',''],['受託自動車（預かり車両）','',''],['作業中の事故','',''],['人格権侵害','','']]
+};
+const USES = ['社用車','代車','レンタカー','積載車','回送','その他'];
+const WARN_DAYS = 60;
+
+/* =========================================================
+   データ層（Firestore / ローカル）
+   ========================================================= */
+const COLS = ['policies','vehicles','changes'];
+const state = {policies:[], vehicles:[], changes:[]};
+let db = null, code = null, MODE = 'local';
+
+function uid(){ return (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36)+Math.random().toString(36).slice(2)).replace(/-/g,'').slice(0,20); }
+
+const Store = {
+  async loadAll(){
+    if(MODE==='firebase'){
+      for(const c of COLS){
+        const snap = await db.collection('insurance').doc(code).collection(c).get();
+        state[c] = snap.docs.map(d=>({id:d.id, ...d.data()}));
+      }
+    }else{
+      for(const c of COLS){
+        try{ state[c] = JSON.parse(localStorage.getItem('ins_'+c)||'[]'); }catch(e){ state[c]=[]; }
+      }
+    }
+  },
+  async put(c, obj){
+    obj.updatedAt = new Date().toISOString();
+    if(!obj.id) obj.id = uid();
+    const i = state[c].findIndex(x=>x.id===obj.id);
+    if(i>=0) state[c][i]=obj; else state[c].push(obj);
+    if(MODE==='firebase'){
+      const {id, ...data} = obj;
+      await db.collection('insurance').doc(code).collection(c).doc(id).set(data);
+    }else{
+      localStorage.setItem('ins_'+c, JSON.stringify(state[c]));
+    }
+    return obj;
+  },
+  async del(c, id){
+    state[c] = state[c].filter(x=>x.id!==id);
+    if(MODE==='firebase') await db.collection('insurance').doc(code).collection(c).doc(id).delete();
+    else localStorage.setItem('ins_'+c, JSON.stringify(state[c]));
+  }
+};
+
+/* =========================================================
+   起動・ログイン
+   ========================================================= */
+function boot(){
+  if(window.firebaseConfig && window.firebaseConfig.apiKey && window.firebase){
+    MODE='firebase';
+    firebase.initializeApp(window.firebaseConfig);
+    db = firebase.firestore();
+  }
+  const saved = localStorage.getItem('ins_code');
+  if(MODE==='local'){ code='local'; start(); return; }
+  if(saved){ code=saved; start(); } else show('login');
+}
+function show(id){ document.getElementById('login').style.display = id==='login'?'block':'none'; document.getElementById('app').style.display = id==='app'?'block':'none'; }
+async function login(){
+  const v = document.getElementById('codeIn').value.trim();
+  if(v.length<4){ document.getElementById('loginMsg').textContent='4文字以上で入力してください'; return; }
+  code = v; localStorage.setItem('ins_code', v); start();
+}
+function logout(){ localStorage.removeItem('ins_code'); location.reload(); }
+async function start(){
+  show('app');
+  document.getElementById('modeLabel').textContent = MODE==='firebase' ? 'クラウド保存' : 'お試しモード（このブラウザのみ保存）';
+  document.getElementById('main').innerHTML='<div class="empty">読み込み中…</div>';
+  try{ await Store.loadAll(); }
+  catch(e){ console.error(e); document.getElementById('main').innerHTML='<div class="card" style="color:var(--ng)">データを読み込めませんでした。アクセスコードとFirebase設定を確認してください。<br><small>'+esc(e.message)+'</small></div>'; return; }
+  go(location.hash.slice(1)||'dash');
+}
+
+/* =========================================================
+   ユーティリティ
+   ========================================================= */
+function esc(s){ return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function yen(n){ if(n===''||n==null) return '—'; n=Number(n); return isNaN(n) ? '—' : n.toLocaleString('ja-JP')+'円'; }
+function fd(s){ if(!s) return '—'; const [y,m,d]=s.split('-'); return `${y}/${m}/${d}`; }
+function today(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function daysUntil(s){ if(!s) return null; return Math.round((new Date(s+'T00:00:00') - new Date(today()+'T00:00:00'))/86400000); }
+function addYear(s,n=1){ if(!s) return ''; const [y,m,d]=s.split('-'); return (Number(y)+n)+'-'+m+'-'+d; }
+function toast(msg){ const t=document.createElement('div'); t.className='toast'; t.textContent=msg; document.body.appendChild(t); setTimeout(()=>t.remove(),2200); }
+function val(id){ const e=document.getElementById(id); return e? e.value.trim() : ''; }
+function P(id){ return state.policies.find(p=>p.id===id); }
+function V(id){ return state.vehicles.find(v=>v.id===id); }
+function successor(p){ return state.policies.find(x=>x.prevId===p.id); }
+function policyStatus(p){
+  if(successor(p)) return {t:'更新済', c:'s-gray', k:'renewed'};
+  if(p.cancelled) return {t:'解約', c:'s-gray', k:'cancelled'};
+  const d = daysUntil(p.end);
+  if(d===null) return {t:'期間未入力', c:'s-gray', k:'unknown'};
+  if(d<0) return {t:'満期切れ', c:'s-ng', k:'expired'};
+  if(d<=WARN_DAYS) return {t:`満期まであと${d}日`, c:'s-warn', k:'soon'};
+  return {t:'有効', c:'s-ok', k:'active'};
+}
+function isLive(p){ const k=policyStatus(p).k; return k==='active'||k==='soon'; }
+function activeVehicles(pid){ return state.vehicles.filter(v=>v.policyId===pid && v.status==='active'); }
+function typeTag(t){ return `<span class="tag ${TYPES[t].cls}">${TYPES[t].label}</span>`; }
+function policyName(p){
+  if(!p) return '（不明）';
+  if(p.name) return p.name;
+  if(p.type==='auto'){ const v = state.vehicles.filter(x=>x.policyId===p.id).sort((a,b)=>(a.status==='active'?0:1)-(b.status==='active'?0:1))[0]; if(v) return vLabel(v).trim(); }
+  return (p.insurer||'')+' '+TYPES[p.type].label;
+}
+function vLabel(v){ return v ? `${v.plate||'番号未入力'}　${v.carName||''}` : '—'; }
+
+/* =========================================================
+   画面遷移
+   ========================================================= */
+const TABS = [
+  ['dash','ダッシュボード'],['auto','自動車保険'],['vehicles','付保車両'],['changes','入替履歴'],
+  ['fire','火災保険'],['liab','賠償責任保険'],['data','データ']
+];
+let cur = 'dash';
+function go(t){
+  if(t.startsWith('policy:')){ cur=t; location.hash=t; renderNav(); renderPolicy(t.slice(7)); return; }
+  if(!TABS.find(x=>x[0]===t)) t='dash';
+  cur=t; location.hash=t; renderNav();
+  ({dash:renderDash, auto:()=>renderPolicyList('auto'), fire:()=>renderPolicyList('fire'), liab:()=>renderPolicyList('liab'),
+    vehicles:renderVehicles, changes:renderChanges, data:renderData})[t]();
+  window.scrollTo(0,0);
+}
+function renderNav(){
+  const base = cur.startsWith('policy:') ? (P(cur.slice(7))||{}).type : cur;
+  document.getElementById('nav').innerHTML = TABS.map(([k,l])=>`<button class="${k===base?'on':''}" onclick="go('${k}')">${l}</button>`).join('');
+}
+const M = ()=>document.getElementById('main');
+
+/* =========================================================
+   ダッシュボード
+   ========================================================= */
+function renderDash(){
+  const live = state.policies.filter(isLive);
+  const soon = state.policies.filter(p=>{const k=policyStatus(p).k; return k==='soon'||k==='expired';}).sort((a,b)=>(a.end||'').localeCompare(b.end||''));
+  const total = live.reduce((s,p)=>s+(Number(p.premium)||0),0);
+  const vcount = state.vehicles.filter(v=>v.status==='active' && isLive(P(v.policyId)||{})).length;
+  const pending = state.changes.filter(c=>!c.endorsed).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  const recent = [...state.changes].sort((a,b)=>(b.date||'').localeCompare(a.date||'')).slice(0,6);
+  const byType = t => live.filter(p=>p.type===t).length;
+
+  M().innerHTML = `
+  <div class="stats">
+    <div class="stat"><div class="k">有効な契約</div><div class="v">${live.length}<small> 件</small></div><div class="muted">自動車 ${byType('auto')}／火災 ${byType('fire')}／賠償 ${byType('liab')}</div></div>
+    <div class="stat"><div class="k">年間保険料（有効契約の合計）</div><div class="v">${total.toLocaleString()}<small> 円</small></div></div>
+    <div class="stat"><div class="k">付保中の車両</div><div class="v">${vcount}<small> 台</small></div></div>
+    <div class="stat"><div class="k">満期60日以内・満期切れ</div><div class="v" style="color:${soon.length?'var(--warn)':'inherit'}">${soon.length}<small> 件</small></div></div>
+  </div>
+
+  <div class="card">
+    <div class="row"><h2 style="margin:0">🔍 この車、保険に入ってる？</h2></div>
+    <input id="qPlate" placeholder="ナンバー・車名・車台番号の一部を入力" style="margin-top:10px" oninput="plateSearch()">
+    <div id="qResult" style="margin-top:8px"></div>
+  </div>
+
+  <div class="row" style="margin-bottom:14px">
+    <button class="btn pri" onclick="openChange()">🔄 車両を入替える</button>
+    <button class="btn" onclick="openPolicy(null,'auto')">＋ 契約を登録</button>
+  </div>
+
+  <div class="card">
+    <h2>⏰ 満期が近い契約</h2>
+    ${soon.length ? policyTable(soon) : '<div class="empty">60日以内に満期になる契約はありません</div>'}
+  </div>
+
+  <div class="card">
+    <h2>📮 異動承認書（入替の書類）が未着の入替</h2>
+    ${pending.length ? changeTable(pending) : '<div class="empty">未着の入替はありません</div>'}
+  </div>
+
+  <div class="card">
+    <div class="row"><h2 style="margin:0">最近の入替</h2><span class="sp"></span><button class="btn sm" onclick="go('changes')">すべて見る</button></div>
+    <div style="margin-top:10px">${recent.length ? changeTable(recent) : '<div class="empty">まだ入替の記録はありません</div>'}</div>
+  </div>`;
+}
+function plateSearch(){
+  const q = val('qPlate').replace(/\s/g,'');
+  const box = document.getElementById('qResult');
+  if(!q){ box.innerHTML=''; return; }
+  const hit = state.vehicles.filter(v=>[v.plate,v.carName,v.chassisNo].join('').replace(/\s/g,'').includes(q))
+    .sort((a,b)=>(a.status==='active'?0:1)-(b.status==='active'?0:1));
+  if(!hit.length){ box.innerHTML='<div class="tag s-ng" style="font-size:13px;padding:6px 12px">該当なし ― 保険に入っていない可能性があります</div>'; return; }
+  box.innerHTML = hit.slice(0,8).map(v=>{
+    const p=P(v.policyId); const ok = v.status==='active' && p && isLive(p);
+    return `<div style="padding:6px 0;border-bottom:1px solid var(--line)">
+      <span class="tag ${ok?'s-ok':'s-gray'}">${ok?'付保中':(v.status==='active'?'契約切れ':'外した車両')}</span>
+      <b>${esc(vLabel(v))}</b>　<span class="muted">${esc(v.use||'')}　${esc(policyName(p))}　${v.status==='active'?fd(v.addedDate)+'〜':fd(v.addedDate)+'〜'+fd(v.removedDate)}</span></div>`;
+  }).join('');
+}
+
+/* =========================================================
+   契約一覧
+   ========================================================= */
+function policyTable(list){
+  return `<div style="overflow-x:auto"><table>
+  <tr><th>種類</th><th>契約名</th><th class="hide-sp">保険会社</th><th class="hide-sp">証券番号</th><th>保険期間</th><th class="money hide-sp">保険料</th><th>状態</th></tr>
+  ${list.map(p=>{const s=policyStatus(p); return `<tr class="click" onclick="go('policy:${p.id}')">
+    <td>${typeTag(p.type)}</td><td><b>${esc(policyName(p))}</b>${p.type==='auto'?`<div class="muted">${p.grade?esc(p.grade)+'等級　':''}${(activeVehicles(p.id)[0]||{}).use||''}</div>`:''}</td>
+    <td class="hide-sp">${esc(p.insurer)}</td><td class="hide-sp">${esc(p.policyNo)}</td>
+    <td>${fd(p.start)}〜${fd(p.end)}</td><td class="money hide-sp">${yen(p.premium)}</td>
+    <td><span class="tag ${s.c}">${s.t}</span></td></tr>`;}).join('')}
+  </table></div>`;
+}
+let showOld = false;
+function renderPolicyList(type){
+  const all = state.policies.filter(p=>p.type===type).sort((a,b)=>(b.end||'').localeCompare(a.end||''));
+  const list = showOld ? all : all.filter(p=>!['renewed','cancelled'].includes(policyStatus(p).k));
+  M().innerHTML = `
+  <div class="row" style="margin-bottom:12px">
+    <h2 style="margin:0;font-size:17px">${TYPES[type].label}</h2><span class="sp"></span>
+    <label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" style="width:auto" ${showOld?'checked':''} onchange="showOld=this.checked;go('${type}')"> 更新済・解約も表示</label>
+    ${type==='auto'?'<button class="btn" onclick="openChange()">🔄 車両入替</button>':''}
+    <button class="btn pri" onclick="openPolicy(null,'${type}')">＋ 契約を登録</button>
+  </div>
+  <div class="card">${list.length ? policyTable(list) : `<div class="empty">まだ登録がありません。郵送されてきた証券を見ながら「＋ 契約を登録」から入力してください。</div>`}</div>`;
+}
+
+/* =========================================================
+   契約詳細
+   ========================================================= */
+function renderPolicy(id){
+  const p = P(id); if(!p){ go('dash'); return; }
+  const s = policyStatus(p);
+  const prev = p.prevId ? P(p.prevId) : null, next = successor(p);
+  const covs = (p.coverages||[]).filter(c=>c.item);
+  let vehHtml = '';
+  if(p.type==='auto'){
+    const vs = state.vehicles.filter(v=>v.policyId===p.id).sort((a,b)=>(a.status==='active'?0:1)-(b.status==='active'?0:1) || (a.plate||'').localeCompare(b.plate||''));
+    const chs = state.changes.filter(c=>c.policyId===p.id).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+    vehHtml = `
+    <div class="card">
+      <div class="row"><h2 style="margin:0">付保車両（${activeVehicles(p.id).length}台）</h2><span class="sp"></span>
+        <button class="btn sm" onclick="printVehicleList('${p.id}')">🖨 車両一覧を印刷</button>
+        <button class="btn sm" onclick="openVehicle(null,'${p.id}')">＋ 車両を追加</button>
+        <button class="btn sm pri" onclick="openChange('${p.id}')">🔄 入替</button></div>
+      <div style="margin-top:10px">${vehicleTable(vs,false)}</div>
+    </div>
+    <div class="card"><h2>この契約の入替履歴</h2>${chs.length?changeTable(chs):'<div class="empty">なし</div>'}</div>`;
+  }
+  M().innerHTML = `
+  <div class="row" style="margin-bottom:12px">
+    <button class="btn sm" onclick="go('${p.type}')">← 一覧へ</button>
+    ${typeTag(p.type)} <h2 style="margin:0;font-size:17px">${esc(policyName(p))}</h2>
+    <span class="tag ${s.c}">${s.t}</span><span class="sp"></span>
+    ${!next?`<button class="btn" onclick="openRenew('${p.id}')">📄 更新証券を登録</button>`:''}
+    ${p.type==='auto'?`<button class="btn" onclick="copyPolicy('${p.id}')">📋 この内容で別の車を登録</button>`:''}
+    <button class="btn" onclick="openPolicy('${p.id}')">編集</button>
+  </div>
+  <div class="card">
+    <div class="kv">
+      <div>保険会社</div><div>${esc(p.insurer)||'—'}</div>
+      <div>証券番号</div><div>${esc(p.policyNo)||'—'}</div>
+      <div>保険期間</div><div>${fd(p.start)} 〜 ${fd(p.end)}</div>
+      <div>年間保険料</div><div>${yen(p.premium)}　${esc(p.payment||'')}</div>
+      ${p.type==='auto'?`<div>等級</div><div>${p.grade?esc(p.grade)+'等級':'—'}${p.accidentYears?'　<span class="muted">事故有係数 残り'+esc(p.accidentYears)+'年</span>':''}　<span class="muted">${esc(p.fleet||'')}</span></div>`:''}
+      ${p.type==='fire'?`<div>所在地・建物</div><div>${esc(p.location||'—')}</div>`:''}
+      <div>契約者／被保険者</div><div>${esc(p.insured)||'—'}</div>
+      <div>代理店</div><div>${esc(p.agent)||'—'}${p.agentPerson?'　担当：'+esc(p.agentPerson):''}<br><span class="muted">${p.agentTel?'TEL '+esc(p.agentTel):''}　${p.agentFax?'FAX '+esc(p.agentFax):''}</span></div>
+      <div>事故受付</div><div>${esc(p.accidentTel)||'—'}</div>
+      <div>証券の保管</div><div>${p.docUrl?`<a href="${esc(p.docUrl)}" target="_blank" rel="noopener">証券PDFを開く ↗</a>`:'—'}${p.docPlace?'　<span class="muted">原本：'+esc(p.docPlace)+'</span>':''}</div>
+      ${prev?`<div>前年の契約</div><div><a href="#" onclick="go('policy:${prev.id}');return false">${fd(prev.start)}〜${fd(prev.end)}（${yen(prev.premium)}）</a>${prev.premium&&p.premium?`　<span class="muted">前年比 ${(Number(p.premium)-Number(prev.premium)>=0?'+':'')}${(Number(p.premium)-Number(prev.premium)).toLocaleString()}円</span>`:''}</div>`:''}
+      ${next?`<div>更新後の契約</div><div><a href="#" onclick="go('policy:${next.id}');return false">${fd(next.start)}〜${fd(next.end)}</a></div>`:''}
+      ${p.notes?`<div>メモ</div><div style="white-space:pre-wrap">${esc(p.notes)}</div>`:''}
+    </div>
+  </div>
+  ${covs.length?`<div class="card"><h2>補償内容${p.type==='auto'?'（契約共通）':''}</h2><table><tr><th>補償項目</th><th>保険金額・限度額</th><th>免責・備考</th></tr>
+    ${covs.map(c=>`<tr><td>${esc(c.item)}</td><td>${esc(c.amount)}</td><td>${esc(c.note)}</td></tr>`).join('')}</table></div>`:''}
+  ${vehHtml}`;
+}
+
+/* =========================================================
+   契約 登録・編集
+   ========================================================= */
+let covDraft = [];
+function openPolicy(id, type, base){
+  const p = id ? {...P(id)} : (base || {type, coverages: COV_PRESET[type].map(([item,amount,note])=>({item,amount,note}))});
+  type = p.type;
+  covDraft = JSON.parse(JSON.stringify(p.coverages||[]));
+  const f = (k,l,t='text',extra='')=>`<div><label>${l}</label><input id="f_${k}" type="${t}" value="${esc(p[k]||'')}" ${extra}></div>`;
+  modal(`
+    <h3>${id?'契約を編集':(base?'更新証券を登録':'契約を登録')}　${typeTag(type)}</h3>
+    ${base?'<p class="muted">前年の内容をコピーしています。新しい証券を見ながら、変わったところ（保険期間・保険料・証券番号・補償）を直してください。</p>':''}
+    <div class="sec">基本情報</div>
+    <div class="grid">
+      ${f('name','契約名（わかりやすい呼び名）','text',`placeholder="例：${type==='auto'?'空欄なら車のナンバー・車名で表示':type==='fire'?'店舗 火災保険':'店舗 賠償責任保険'}"`)}
+      ${f('insurer','保険会社','text','placeholder="例：東京海上日動"')}
+      ${f('policyNo','証券番号')}
+      ${f('start','保険始期','date')}
+      ${f('end','保険満期','date')}
+      ${f('premium','年間保険料（円）','number')}
+      <div><label>払込方法</label><select id="f_payment">${['','一括払','月払','年払','口座振替（月）','クレジット'].map(o=>`<option ${p.payment===o?'selected':''}>${o}</option>`).join('')}</select></div>
+      ${f('insured','契約者／被保険者')}
+      ${type==='auto'?`<div><label>契約形態</label><select id="f_fleet">${['ノンフリート（多数割引）','ノンフリート','フリート'].map(o=>`<option ${p.fleet===o?'selected':''}>${o}</option>`).join('')}</select></div>
+        <div><label>ノンフリート等級</label><select id="f_grade"><option value="">—</option>${['7S','6S','6A','6B','6C','6D','6E','6F'].concat(Array.from({length:20},(_,i)=>String(20-i))).map(g=>`<option value="${g}" ${String(p.grade)===g?'selected':''}>${g}等級</option>`).join('')}</select></div>
+        <div><label>事故有係数適用期間（残り年数）</label><input id="f_accidentYears" type="number" min="0" max="6" value="${esc(p.accidentYears||'')}" placeholder="なければ空欄"></div>`:''}
+      ${type==='fire'?`<div class="full"><label>所在地・建物（構造・面積など）</label><input id="f_location" value="${esc(p.location||'')}" placeholder="例：嘉麻市山野631-5　鉄骨造 平屋"></div>`:''}
+    </div>
+    ${type==='auto' && !id && !base?.renewFrom ? `<div class="sec">この契約の車両</div>${vehicleFields('pv_', base?.vehicleDraft||{use:'社用車'})}` : ''}
+    <div class="sec">代理店・連絡先</div>
+    <div class="grid">
+      ${f('agent','代理店名')}${f('agentPerson','担当者')}${f('agentTel','代理店TEL','tel')}${f('agentFax','代理店FAX','tel')}
+      ${f('accidentTel','事故受付の電話','tel')}
+    </div>
+    <div class="sec">補償内容${type==='auto'?'（全車共通の条件。車ごとの違いは車両側に入力）':''}</div>
+    <div class="cov-row muted"><div>補償項目</div><div>保険金額・限度額</div><div>免責・備考</div><div></div></div>
+    <div id="covBox"></div>
+    <button class="btn sm" onclick="covAdd()">＋ 行を追加</button>
+    <div class="sec">証券の保管</div>
+    <div class="grid">
+      <div class="full"><label>証券PDFのリンク（OneDriveの共有リンクなど）</label><input id="f_docUrl" value="${esc(p.docUrl||'')}" placeholder="https://..."></div>
+      ${f('docPlace','原本の保管場所','text','placeholder="例：事務所 保険ファイル 2026"')}
+    </div>
+    <div style="margin-top:10px"><label>メモ</label><textarea id="f_notes">${esc(p.notes||'')}</textarea></div>
+    <label style="display:flex;gap:6px;align-items:center;margin-top:10px"><input type="checkbox" id="f_cancelled" style="width:auto" ${p.cancelled?'checked':''}> 解約済み</label>
+    <div class="foot">
+      ${id?`<button class="btn ng" onclick="delPolicy('${id}')">削除</button><span class="sp"></span>`:''}
+      <button class="btn" onclick="closeModal()">キャンセル</button>
+      <button class="btn pri" onclick="savePolicy('${id||''}','${type}','${base?.prevId||''}','${base?.renewFrom||''}')">保存</button>
+    </div>`);
+  covRender();
+}
+function covRender(){
+  document.getElementById('covBox').innerHTML = covDraft.map((c,i)=>`<div class="cov-row">
+    <input value="${esc(c.item)}" oninput="covDraft[${i}].item=this.value">
+    <input value="${esc(c.amount)}" oninput="covDraft[${i}].amount=this.value">
+    <input value="${esc(c.note)}" oninput="covDraft[${i}].note=this.value">
+    <button class="btn sm" onclick="covDraft.splice(${i},1);covRender()">✕</button></div>`).join('');
+}
+function covAdd(){ covDraft.push({item:'',amount:'',note:''}); covRender(); }
+async function savePolicy(id, type, prevId, renewFrom){
+  const p = id ? {...P(id)} : {type};
+  ['name','insurer','policyNo','start','end','premium','payment','insured','fleet','grade','accidentYears','location','agent','agentPerson','agentTel','agentFax','accidentTel','docUrl','docPlace','notes']
+    .forEach(k=>{ const e=document.getElementById('f_'+k); if(e) p[k]=e.value.trim(); });
+  p.cancelled = document.getElementById('f_cancelled').checked;
+  p.coverages = covDraft.filter(c=>c.item||c.amount||c.note);
+  if(prevId) p.prevId = prevId;
+  if(p.start && p.end && p.end<=p.start){ alert('満期が始期より前になっています'); return; }
+  let pv = null;
+  if(document.getElementById('pv_plate')){
+    pv = readVehicle('pv_');
+    if(!pv.plate && !pv.carName){ alert('この契約の車両（ナンバーか車名）を入力してください'); return; }
+  }
+  if(!p.insurer && !p.name && !pv){ alert('契約名か保険会社を入力してください'); return; }
+  await Store.put('policies', p);
+  if(pv) await Store.put('vehicles', {...pv, policyId:p.id, status:'active', addedDate:p.start||today()});
+  // 更新時：旧契約の付保中車両を新契約へ引き継ぐ
+  if(renewFrom && type==='auto'){
+    for(const v of activeVehicles(renewFrom)){
+      const nv = {...v}; delete nv.id; nv.policyId = p.id; nv.addedDate = p.start || v.addedDate; nv.carriedFrom = v.id;
+      await Store.put('vehicles', nv);
+      await Store.put('vehicles', {...v, status:'expired', removedDate: P(renewFrom).end || p.start});
+    }
+  }
+  closeModal(); toast('保存しました'); go('policy:'+p.id);
+}
+function copyPolicy(id){
+  const o = P(id);
+  const base = {type:'auto'};
+  ['insurer','start','end','payment','insured','fleet','agent','agentPerson','agentTel','agentFax','accidentTel','docPlace'].forEach(k=>base[k]=o[k]||'');
+  base.coverages = JSON.parse(JSON.stringify(o.coverages||[]));
+  const v = activeVehicles(id)[0]||{};
+  base.vehicleDraft = {use:v.use||'社用車', vehicleIns:v.vehicleIns, deductible:v.deductible, driverLimit:v.driverLimit};
+  openPolicy(null,'auto',base);
+  document.querySelector('.modal h3').innerHTML = '契約を登録（コピー）　'+typeTag('auto');
+  document.querySelector('.modal h3').insertAdjacentHTML('afterend','<p class="muted">保険会社・代理店・保険期間・補償をコピーしました。証券番号・等級・保険料・車両を入力してください。</p>');
+}
+function openRenew(id){
+  const old = P(id);
+  const base = JSON.parse(JSON.stringify(old));
+  delete base.id; delete base.updatedAt; delete base.cancelled;
+  base.prevId = id; base.renewFrom = id;
+  base.start = old.end || ''; base.end = addYear(old.end); base.docUrl=''; 
+  openPolicy(null, old.type, base);
+}
+async function delPolicy(id){
+  const p = P(id);
+  const vs = state.vehicles.filter(v=>v.policyId===id), cs = state.changes.filter(c=>c.policyId===id);
+  if(!confirm(`「${policyName(p)}」を削除します。${vs.length?`\n車両 ${vs.length}台・入替履歴 ${cs.length}件 も一緒に消えます。`:''}\n元に戻せません。よろしいですか？`)) return;
+  for(const v of vs) await Store.del('vehicles', v.id);
+  for(const c of cs) await Store.del('changes', c.id);
+  state.policies.filter(x=>x.prevId===id).forEach(x=>{ x.prevId=''; Store.put('policies',x); });
+  await Store.del('policies', id);
+  closeModal(); toast('削除しました'); go(p.type);
+}
+
+/* =========================================================
+   車両
+   ========================================================= */
+function vehicleTable(vs, showPolicy=true){
+  if(!vs.length) return '<div class="empty">車両がありません</div>';
+  return `<div style="overflow-x:auto"><table>
+  <tr><th>ナンバー</th><th>車名</th><th class="hide-sp">用途</th>${showPolicy?'<th class="hide-sp">契約</th>':''}<th class="hide-sp">車両保険</th><th>付保期間</th><th></th></tr>
+  ${vs.map(v=>`<tr class="click ${v.status!=='active'?'removed':''}" onclick="openVehicle('${v.id}')">
+    <td><b>${esc(v.plate||'—')}</b></td><td>${esc(v.carName)}<div class="muted">${esc(v.model||'')}</div></td>
+    <td class="hide-sp">${esc(v.use||'')}</td>${showPolicy?`<td class="hide-sp">${esc(policyName(P(v.policyId)))}</td>`:''}
+    <td class="hide-sp">${esc(v.vehicleIns||'—')}${v.vehicleAmount?'<div class="muted">'+esc(v.vehicleAmount)+'</div>':''}</td>
+    <td>${fd(v.addedDate)}〜${v.status!=='active'?fd(v.removedDate):''}</td>
+    <td>${v.status==='active'?'<span class="tag s-ok">付保中</span>':v.status==='expired'?'<span class="tag s-gray">更新で引継</span>':'<span class="tag s-gray">外した</span>'}</td></tr>`).join('')}
+  </table></div>`;
+}
+let vFilter = {q:'', st:'active'};
+function renderVehicles(){
+  M().innerHTML = `
+  <div class="row" style="margin-bottom:12px">
+    <h2 style="margin:0;font-size:17px">付保車両</h2><span class="sp"></span>
+    <button class="btn" onclick="printAllVehicles()">🖨 一覧を印刷</button>
+    <button class="btn" onclick="exportVehiclesCSV()">CSV出力</button>
+    <button class="btn pri" onclick="openChange()">🔄 車両入替</button>
+  </div>
+  <div class="card">
+    <div class="row" style="margin-bottom:10px">
+      <input id="vq" placeholder="ナンバー・車名・車台番号で検索" style="max-width:320px" value="${esc(vFilter.q)}" oninput="vFilter.q=this.value;drawVehicles()">
+      <select id="vst" style="max-width:160px" onchange="vFilter.st=this.value;drawVehicles()">
+        <option value="active" ${vFilter.st==='active'?'selected':''}>付保中のみ</option>
+        <option value="removed" ${vFilter.st==='removed'?'selected':''}>外した車両</option>
+        <option value="all" ${vFilter.st==='all'?'selected':''}>すべて</option>
+      </select>
+    </div>
+    <div id="vlist"></div>
+  </div>`;
+  drawVehicles();
+}
+function drawVehicles(){
+  const q = vFilter.q.replace(/\s/g,'');
+  let vs = state.vehicles.filter(v=>v.status!=='expired' || vFilter.st==='all');
+  if(vFilter.st==='active') vs = vs.filter(v=>v.status==='active' && isLive(P(v.policyId)||{}));
+  if(vFilter.st==='removed') vs = vs.filter(v=>v.status==='removed');
+  if(q) vs = vs.filter(v=>[v.plate,v.carName,v.chassisNo,v.model].join('').replace(/\s/g,'').includes(q));
+  vs.sort((a,b)=>(a.plate||'').localeCompare(b.plate||'','ja'));
+  document.getElementById('vlist').innerHTML = vehicleTable(vs) + `<div class="muted" style="margin-top:8px">${vs.length}台</div>`;
+}
+function vehicleFields(pre, v={}){
+  const f=(k,l,t='text',ph='')=>`<div><label>${l}</label><input id="${pre}${k}" type="${t}" value="${esc(v[k]||'')}" placeholder="${ph}"></div>`;
+  return `<div class="grid">
+    ${f('plate','ナンバー','text','例：筑豊 500 あ 12-34')}
+    ${f('carName','車名','text','例：ハイエース')}
+    ${f('model','型式','text','例：3BA-TRH200V')}
+    ${f('chassisNo','車台番号')}
+    ${f('firstReg','初度登録年月','month')}
+    <div><label>用途</label><select id="${pre}use">${USES.map(o=>`<option ${v.use===o?'selected':''}>${o}</option>`).join('')}</select></div>
+    <div><label>車両保険</label><select id="${pre}vehicleIns">${['なし','一般','車対車＋限定','エコノミー'].map(o=>`<option ${v.vehicleIns===o?'selected':''}>${o}</option>`).join('')}</select></div>
+    ${f('vehicleAmount','車両保険金額','text','例：150万円')}
+    ${f('deductible','免責金額','text','例：5-10万円')}
+    ${f('driverLimit','運転者の範囲・年齢条件','text','例：全年齢・限定なし')}
+    ${f('premium','この車の保険料（円）','number')}
+    <div class="full"><label>車ごとの特約・メモ</label><input id="${pre}notes" value="${esc(v.notes||'')}"></div>
+  </div>`;
+}
+function readVehicle(pre){
+  const o={}; ['plate','carName','model','chassisNo','firstReg','use','vehicleIns','vehicleAmount','deductible','driverLimit','premium','notes']
+    .forEach(k=>{ const e=document.getElementById(pre+k); if(e) o[k]=e.value.trim(); });
+  return o;
+}
+function openVehicle(id, policyId){
+  const v = id ? V(id) : {policyId, status:'active', addedDate: today(), use:'社用車'};
+  const autos = state.policies.filter(p=>p.type==='auto' && (isLive(p)||p.id===v.policyId));
+  modal(`
+    <h3>${id?'車両の情報':'車両を追加'}</h3>
+    ${id && v.status!=='active'?`<p class="tag s-gray">${v.status==='expired'?'更新で新しい契約に引き継いだ車両（旧契約側の記録）':'外した車両'}</p>`:''}
+    <div class="grid" style="margin-bottom:10px">
+      <div><label>契約</label><select id="v_policyId">${autos.map(p=>`<option value="${p.id}" ${p.id===v.policyId?'selected':''}>${esc(policyName(p))}（${fd(p.end)}満期）</option>`).join('')}</select></div>
+      <div><label>付保開始日</label><input id="v_addedDate" type="date" value="${esc(v.addedDate||'')}"></div>
+      ${v.status!=='active'?`<div><label>外した日</label><input id="v_removedDate" type="date" value="${esc(v.removedDate||'')}"></div>`:''}
+    </div>
+    ${vehicleFields('v_', v)}
+    ${!id?'<p class="muted">※ここは証券に載っている車を最初に入力するとき用です（入替履歴には残りません）。<br>入替・途中追加は「🔄 入替」から登録すると履歴と依頼書が作れます。</p>':''}
+    <div class="foot">
+      ${id?`<button class="btn ng" onclick="delVehicle('${id}')">削除</button><span class="sp"></span>`:''}
+      <button class="btn" onclick="closeModal()">閉じる</button>
+      <button class="btn pri" onclick="saveVehicle('${id||''}')">保存</button>
+    </div>`);
+}
+async function saveVehicle(id){
+  if(!val('v_policyId')){ alert('先に自動車保険の契約を登録してください'); return; }
+  const v = id ? {...V(id)} : {status:'active'};
+  Object.assign(v, readVehicle('v_'), {policyId: val('v_policyId'), addedDate: val('v_addedDate')});
+  if(document.getElementById('v_removedDate')) v.removedDate = val('v_removedDate');
+  if(!v.plate && !v.carName){ alert('ナンバーか車名を入力してください'); return; }
+  await Store.put('vehicles', v);
+  closeModal(); toast('保存しました'); go(cur);
+}
+async function delVehicle(id){
+  if(!confirm('この車両の記録を完全に削除します（入替履歴の記録は残ります）。\n普段は「入替」で外す操作をおすすめします。削除しますか？')) return;
+  await Store.del('vehicles', id); closeModal(); toast('削除しました'); go(cur);
+}
+function snap(v){ return v ? {plate:v.plate||'', carName:v.carName||'', model:v.model||'', chassisNo:v.chassisNo||'', firstReg:v.firstReg||'', use:v.use||'', vehicleIns:v.vehicleIns||'', vehicleAmount:v.vehicleAmount||'', deductible:v.deductible||'', driverLimit:v.driverLimit||''} : null; }
+
+/* =========================================================
+   入替
+   ========================================================= */
+function openChange(policyId){
+  const autos = state.policies.filter(p=>p.type==='auto' && isLive(p));
+  if(!autos.length){ alert('有効な自動車保険の契約がありません。先に契約を登録してください。'); return; }
+  const pid = policyId && autos.find(p=>p.id===policyId) ? policyId : autos[0].id;
+  modal(`
+    <h3>🔄 車両の入替・追加・削除</h3>
+    <div class="grid">
+      <div><label>種類</label><select id="c_kind" onchange="chgKind()"><option>入替</option><option value="削除">削除（解約・中断）</option><option>追加</option></select></div>
+      <div id="c_policyWrap" style="display:none"><label>追加する契約</label><select id="c_policy">${autos.map(p=>`<option value="${p.id}" ${p.id===pid?'selected':''}>${esc(policyName(p))}</option>`).join('')}</select></div>
+      <div><label>異動日（切替日）</label><input id="c_date" type="date" value="${today()}"></div>
+      <div><label>切替時刻</label><input id="c_time" type="time" placeholder="未定なら空欄"></div>
+    </div>
+    <div id="c_addNote" class="muted" style="display:none;margin-top:10px">※ノンフリートで1台増やすときは別の証券になるので、「自動車保険 → ＋ 契約を登録」か契約画面の「📋 この内容で別の車を登録」から登録してください。</div>
+    <div id="c_outBox" class="box-out" style="margin-top:14px">
+      <b>外す車両</b>
+      <select id="c_out" style="margin-top:6px" onchange="chgCopy()">${autos.flatMap(p=>activeVehicles(p.id).map(v=>`<option value="${v.id}" ${p.id===pid?'selected':''}>${esc(vLabel(v))}（${esc(v.use||'')}・${p.grade?esc(p.grade)+'等級・':''}${fd(p.end)}満期）</option>`)).join('')||'<option value="">（付保中の車両がありません）</option>'}</select>
+      <div class="muted" style="margin-top:4px">ノンフリートは、外す車の契約（証券番号・等級）をそのまま入れる車に引き継ぎます。</div>
+    </div>
+    <div id="c_inBox" class="box-in" style="margin-top:14px">
+      <div class="row"><b>入れる車両</b><span class="sp"></span>
+        <label style="display:flex;gap:6px;align-items:center;margin:0" id="c_copyLbl"><input type="checkbox" id="c_copy" style="width:auto" checked onchange="chgCopy()"> 外す車両と同じ補償条件</label></div>
+      <div id="c_inFields" style="margin-top:8px">${vehicleFields('n_',{use:'社用車'})}</div>
+    </div>
+    <div class="grid" style="margin-top:14px">
+      <div><label>保険料の差額（追加＋／返戻−）</label><input id="c_diff" type="number" placeholder="わかれば"></div>
+      <div><label>代理店へ連絡した日</label><input id="c_notified" type="date" value="${today()}"></div>
+      <div class="full"><label>メモ</label><input id="c_notes" placeholder="例：電話で〇〇さんに連絡済"></div>
+    </div>
+    <label style="display:flex;gap:6px;align-items:center;margin-top:10px"><input type="checkbox" id="c_print" style="width:auto" checked> 保存後に代理店あての入替依頼書（FAX用）を印刷する</label>
+    <div class="foot"><button class="btn" onclick="closeModal()">キャンセル</button><button class="btn pri" onclick="saveChange()">登録する</button></div>`);
+  chgCopy();
+}
+function chgKind(){
+  const k = val('c_kind');
+  document.getElementById('c_outBox').style.display = k==='追加'?'none':'block';
+  document.getElementById('c_inBox').style.display = k==='削除'?'none':'block';
+  document.getElementById('c_copyLbl').style.display = k==='入替'?'flex':'none';
+  document.getElementById('c_policyWrap').style.display = k==='追加'?'block':'none';
+  document.getElementById('c_addNote').style.display = k==='追加'?'block':'none';
+  chgCopy();
+}
+function chgCopy(){
+  if(val('c_kind')!=='入替' || !document.getElementById('c_copy').checked) return;
+  const o = V(val('c_out')); if(!o) return;
+  ['use','vehicleIns','deductible','driverLimit'].forEach(k=>{ const e=document.getElementById('n_'+k); if(e && o[k]) e.value=o[k]; });
+}
+async function saveChange(){
+  const kind = val('c_kind'), date = val('c_date');
+  if(!date){ alert('異動日を入力してください'); return; }
+  const outV = kind!=='追加' ? V(val('c_out')) : null;
+  if(kind!=='追加' && !outV){ alert('外す車両を選んでください'); return; }
+  const pid = outV ? outV.policyId : val('c_policy');
+  let inV = null;
+  if(kind!=='削除'){
+    inV = {...readVehicle('n_'), policyId:pid, status:'active', addedDate:date};
+    if(!inV.plate && !inV.carName){ alert('入れる車両のナンバーか車名を入力してください'); return; }
+    if(!inV.plate && !confirm('ナンバーが未入力です（登録前の車など）。このまま登録しますか？\n後から車両の画面で入力できます。')) return;
+  }
+  if(outV) await Store.put('vehicles', {...outV, status:'removed', removedDate:date});
+  if(inV) await Store.put('vehicles', inV);
+  const c = await Store.put('changes', {
+    policyId:pid, kind, date, time:val('c_time'), outId:outV?.id||'', outSnap:snap(outV), inId:inV?.id||'', inSnap:snap(inV),
+    premiumDiff:val('c_diff'), notified:val('c_notified'), endorsed:false, notes:val('c_notes')
+  });
+  const doPrint = document.getElementById('c_print').checked;
+  closeModal(); toast(kind+'を登録しました');
+  go(cur.startsWith('policy:')?cur:'changes');
+  if(doPrint) setTimeout(()=>printChange(c.id), 300);
+}
+function changeTable(list){
+  return `<div style="overflow-x:auto"><table>
+  <tr><th>異動日</th><th>種類</th><th>外した車両</th><th>入れた車両</th><th class="hide-sp">契約</th><th>異動承認書</th><th></th></tr>
+  ${list.map(c=>`<tr>
+    <td>${fd(c.date)}${c.time?'<div class="muted">'+esc(c.time)+'</div>':''}</td>
+    <td><span class="tag ${c.kind==='入替'?'t-auto':c.kind==='追加'?'s-ok':'s-ng'}">${esc(c.kind)}</span></td>
+    <td>${c.outSnap?esc(c.outSnap.plate)+'<div class="muted">'+esc(c.outSnap.carName)+'</div>':'—'}</td>
+    <td>${c.inSnap?esc(c.inSnap.plate||'（番号未定）')+'<div class="muted">'+esc(c.inSnap.carName)+'</div>':'—'}</td>
+    <td class="hide-sp">${esc(policyName(P(c.policyId)))}</td>
+    <td><label style="display:flex;gap:5px;align-items:center;margin:0;color:${c.endorsed?'var(--ok)':'var(--warn)'}"><input type="checkbox" style="width:auto" ${c.endorsed?'checked':''} onchange="toggleEndorsed('${c.id}',this.checked)">${c.endorsed?'受領済':'未着'}</label></td>
+    <td style="white-space:nowrap"><button class="btn sm" onclick="printChange('${c.id}')">🖨</button> <button class="btn sm" onclick="openChangeEdit('${c.id}')">詳細</button></td>
+  </tr>`).join('')}</table></div>`;
+}
+async function toggleEndorsed(id, on){
+  const c = state.changes.find(x=>x.id===id); c.endorsed = on; c.endorsedDate = on?today():'';
+  await Store.put('changes', c); toast(on?'受領済にしました':'未着に戻しました'); go(cur);
+}
+function openChangeEdit(id){
+  const c = state.changes.find(x=>x.id===id);
+  const sv = s => s ? `${esc(s.plate||'（番号未定）')}　${esc(s.carName)}　<span class="muted">${esc(s.model)} ${esc(s.chassisNo)}</span>` : '—';
+  modal(`<h3>入替の記録　<span class="tag t-auto">${esc(c.kind)}</span></h3>
+    <div class="kv" style="margin-bottom:12px">
+      <div>契約</div><div>${esc(policyName(P(c.policyId)))}</div>
+      <div>外した車両</div><div>${sv(c.outSnap)}</div>
+      <div>入れた車両</div><div>${sv(c.inSnap)}</div>
+    </div>
+    <div class="grid">
+      <div><label>異動日</label><input id="e_date" type="date" value="${esc(c.date||'')}"></div>
+      <div><label>時刻</label><input id="e_time" type="time" value="${esc(c.time||'')}"></div>
+      <div><label>保険料の差額</label><input id="e_diff" type="number" value="${esc(c.premiumDiff||'')}"></div>
+      <div><label>代理店へ連絡した日</label><input id="e_notified" type="date" value="${esc(c.notified||'')}"></div>
+      <div><label>異動承認書の受領日</label><input id="e_endorsedDate" type="date" value="${esc(c.endorsedDate||'')}"></div>
+      <div class="full"><label>メモ</label><input id="e_notes" value="${esc(c.notes||'')}"></div>
+    </div>
+    <p class="muted">※異動日を直しても車両側の日付は変わりません。必要なら車両の画面で直してください。</p>
+    <div class="foot"><button class="btn ng" onclick="delChange('${id}')">記録を削除</button><span class="sp"></span>
+      <button class="btn" onclick="closeModal()">閉じる</button><button class="btn pri" onclick="saveChangeEdit('${id}')">保存</button></div>`);
+}
+async function saveChangeEdit(id){
+  const c = {...state.changes.find(x=>x.id===id)};
+  c.date=val('e_date'); c.time=val('e_time'); c.premiumDiff=val('e_diff'); c.notified=val('e_notified'); c.endorsedDate=val('e_endorsedDate'); c.notes=val('e_notes');
+  c.endorsed = !!c.endorsedDate;
+  await Store.put('changes', c); closeModal(); toast('保存しました'); go(cur);
+}
+async function delChange(id){
+  if(!confirm('この入替の記録を削除します（車両の付保状態は元に戻りません）。よろしいですか？')) return;
+  await Store.del('changes', id); closeModal(); go(cur);
+}
+let cYear = '';
+function renderChanges(){
+  const years = [...new Set(state.changes.map(c=>(c.date||'').slice(0,4)).filter(Boolean))].sort().reverse();
+  const list = state.changes.filter(c=>!cYear || (c.date||'').startsWith(cYear)).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  const cnt = k=>list.filter(c=>c.kind===k).length;
+  M().innerHTML = `
+  <div class="row" style="margin-bottom:12px">
+    <h2 style="margin:0;font-size:17px">入替履歴</h2>
+    <select style="max-width:120px" onchange="cYear=this.value;renderChanges()"><option value="">全期間</option>${years.map(y=>`<option ${y===cYear?'selected':''}>${y}</option>`).join('')}</select>
+    <span class="muted">入替 ${cnt('入替')}件／追加 ${cnt('追加')}件／削除 ${cnt('削除')}件</span>
+    <span class="sp"></span><button class="btn pri" onclick="openChange()">🔄 車両入替</button>
+  </div>
+  <div class="card">${list.length?changeTable(list):'<div class="empty">まだ入替の記録はありません</div>'}</div>`;
+}
+
+/* =========================================================
+   印刷
+   ========================================================= */
+function doPrint(html){ document.getElementById('printArea').innerHTML = html; setTimeout(()=>window.print(), 100); }
+function printChange(id){
+  const c = state.changes.find(x=>x.id===id), p = P(c.policyId) || {};
+  const vrow = s => s ? `
+    <tr><th>登録番号</th><td>${esc(s.plate||'（登録前・未定）')}</td></tr>
+    <tr><th>車名</th><td>${esc(s.carName)}</td></tr>
+    <tr><th>型式</th><td>${esc(s.model)}</td></tr>
+    <tr><th>車台番号</th><td>${esc(s.chassisNo)}</td></tr>
+    <tr><th>初度登録年月</th><td>${s.firstReg?esc(s.firstReg.replace('-','年'))+'月':''}</td></tr>` : '';
+  const cond = c.inSnap ? `<tr><th>車両保険</th><td>${esc(c.inSnap.vehicleIns)}${c.inSnap.vehicleAmount?'　'+esc(c.inSnap.vehicleAmount):''}${c.inSnap.deductible?'　免責 '+esc(c.inSnap.deductible):''}</td></tr>
+    <tr><th>運転者の範囲等</th><td>${esc(c.inSnap.driverLimit)}</td></tr>` : '';
+  const d = new Date();
+  doPrint(`<div class="p-doc">
+    <div class="hd"><div class="to">${esc(p.agent||'')}　${p.agentPerson?esc(p.agentPerson)+' 様':'御中'}<div style="font-size:10.5pt;margin-top:4px">FAX ${esc(p.agentFax||'')}</div></div>
+      <div class="from">${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日<br><b>${SHOP.name}</b><br>${SHOP.addr}<br>TEL ${SHOP.tel}　FAX ${SHOP.fax}</div></div>
+    <h1>車両${esc(c.kind)}のお願い</h1>
+    <p>いつもお世話になっております。下記のとおり車両の${esc(c.kind)}をお願いいたします。</p>
+    <table>
+      <tr><th>保険会社</th><td>${esc(p.insurer||'')}</td></tr>
+      <tr><th>証券番号</th><td>${esc(p.policyNo||'')}</td></tr>
+      <tr><th>ノンフリート等級</th><td>${p.grade?esc(p.grade)+'等級':''}</td></tr>
+      <tr><th>契約者</th><td>${esc(p.insured||SHOP.name)}</td></tr>
+      <tr><th>異動日</th><td>${c.date?c.date.replace(/^(\d+)-(\d+)-(\d+)$/,(m,y,mo,da)=>`${y}年${Number(mo)}月${Number(da)}日`):''}${c.time?'　'+esc(c.time)+' から':''}</td></tr>
+    </table>
+    ${c.outSnap?`<div class="lbl">■ 外す車両</div><table>${vrow(c.outSnap)}</table>`:''}
+    ${c.inSnap?`<div class="lbl">■ 入れる車両</div><table>${vrow(c.inSnap)}${cond}</table>`:''}
+    ${c.kind==='入替'?`<p>ノンフリート等級${p.grade?'（'+esc(p.grade)+'等級）':''}は入替前の契約を引き継ぎ、補償内容も同条件でお願いいたします。</p>`:''}
+    ${c.kind==='削除'?'<p>上記車両の削除（解約）手続きをお願いいたします。中断証明書の発行が可能な場合はあわせてお願いいたします。</p>':''}
+    ${c.notes?`<p>備考：${esc(c.notes)}</p>`:''}
+    <p style="margin-top:20px">お手数ですが、異動承認書の発行をよろしくお願いいたします。</p>
+  </div>`);
+}
+function printVehicleList(pid){
+  const p = P(pid), vs = activeVehicles(pid).sort((a,b)=>(a.plate||'').localeCompare(b.plate||'','ja'));
+  doPrint(`<div class="p-list">
+    <h1>付保車両一覧　${esc(policyName(p))}</h1>
+    <div style="margin-bottom:8px">${esc(p.insurer||'')}　証券番号 ${esc(p.policyNo||'')}　保険期間 ${fd(p.start)}〜${fd(p.end)}　／　${fd(today())} 現在 ${vs.length}台</div>
+    <table><tr><th>No</th><th>登録番号</th><th>車名</th><th>型式</th><th>車台番号</th><th>用途</th><th>車両保険</th><th>免責</th><th>付保開始</th></tr>
+    ${vs.map((v,i)=>`<tr><td>${i+1}</td><td>${esc(v.plate)}</td><td>${esc(v.carName)}</td><td>${esc(v.model)}</td><td>${esc(v.chassisNo)}</td><td>${esc(v.use)}</td><td>${esc(v.vehicleIns)} ${esc(v.vehicleAmount||'')}</td><td>${esc(v.deductible)}</td><td>${fd(v.addedDate)}</td></tr>`).join('')}
+    </table></div>`);
+}
+
+function printAllVehicles(){
+  const rows = state.policies.filter(p=>p.type==='auto' && isLive(p)).flatMap(p=>activeVehicles(p.id).map(v=>({v,p}))).sort((a,b)=>(a.p.end||'').localeCompare(b.p.end||''));
+  doPrint(`<div class="p-list">
+    <h1>社用車 任意保険一覧</h1>
+    <div style="margin-bottom:8px">${fd(today())} 現在　${rows.length}台　年間保険料合計 ${rows.reduce((s,r)=>s+(Number(r.p.premium)||0),0).toLocaleString()}円</div>
+    <table><tr><th>No</th><th>登録番号</th><th>車名</th><th>用途</th><th>保険会社</th><th>証券番号</th><th>等級</th><th>保険期間</th><th>車両保険</th><th>運転者条件</th><th>保険料</th></tr>
+    ${rows.map(({v,p},i)=>`<tr><td>${i+1}</td><td>${esc(v.plate)}</td><td>${esc(v.carName)}</td><td>${esc(v.use)}</td><td>${esc(p.insurer)}</td><td>${esc(p.policyNo)}</td><td>${esc(p.grade)}</td><td>${fd(p.start)}〜${fd(p.end)}</td><td>${esc(v.vehicleIns)} ${esc(v.vehicleAmount||'')}</td><td>${esc(v.driverLimit)}</td><td style="text-align:right">${p.premium?Number(p.premium).toLocaleString():''}</td></tr>`).join('')}
+    </table></div>`);
+}
+
+/* =========================================================
+   データ（バックアップ）
+   ========================================================= */
+function renderData(){
+  M().innerHTML = `
+  <div class="card"><h2>バックアップ</h2>
+    <p class="muted">すべてのデータ（契約・車両・入替履歴）を1つのファイルに保存します。月に1回程度の保存をおすすめします。</p>
+    <div class="row"><button class="btn pri" onclick="exportJSON()">バックアップを保存</button>
+    <label class="btn" style="margin:0;color:var(--ink);font-size:14px">バックアップから復元<input type="file" accept=".json" style="display:none" onchange="importJSON(this.files[0])"></label></div>
+  </div>
+  <div class="card"><h2>CSV出力（Excel用）</h2>
+    <div class="row"><button class="btn" onclick="exportVehiclesCSV()">付保車両一覧</button><button class="btn" onclick="exportPoliciesCSV()">契約一覧</button><button class="btn" onclick="exportChangesCSV()">入替履歴</button></div>
+  </div>
+  <div class="card"><h2>登録件数</h2><div class="kv">
+    <div>契約</div><div>${state.policies.length}件</div><div>車両</div><div>${state.vehicles.length}台（付保中 ${state.vehicles.filter(v=>v.status==='active').length}台）</div><div>入替履歴</div><div>${state.changes.length}件</div>
+    <div>保存先</div><div>${MODE==='firebase'?'Firebase（クラウド）':'このブラウザ内（お試しモード）'}</div></div>
+  </div>`;
+}
+function download(name, text, type){
+  const b = new Blob([text], {type}); const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+function exportJSON(){ download(`保険管理_バックアップ_${today()}.json`, JSON.stringify({app:'insurance-dome', exportedAt:new Date().toISOString(), ...state}, null, 1), 'application/json'); }
+async function importJSON(file){
+  if(!file) return;
+  let d; try{ d = JSON.parse(await file.text()); }catch(e){ alert('ファイルを読めませんでした'); return; }
+  if(d.app!=='insurance-dome'){ alert('この保険管理のバックアップファイルではありません'); return; }
+  if(!confirm(`契約 ${d.policies?.length||0}件・車両 ${d.vehicles?.length||0}台・入替 ${d.changes?.length||0}件 を読み込みます。\n同じデータは上書きされます（今のデータは消えません）。よろしいですか？`)) return;
+  for(const c of COLS) for(const o of (d[c]||[])) await Store.put(c, o);
+  toast('復元しました'); go('dash');
+}
+function csv(rows){ return '\uFEFF'+rows.map(r=>r.map(x=>`"${String(x??'').replace(/"/g,'""')}"`).join(',')).join('\r\n'); }
+function exportVehiclesCSV(){
+  const vs = state.vehicles.filter(v=>v.status==='active');
+  download(`付保車両_${today()}.csv`, csv([['契約','保険会社','証券番号','等級','登録番号','車名','型式','車台番号','初度登録','用途','車両保険','車両保険金額','免責','運転者条件','保険料','付保開始','メモ'],
+    ...vs.map(v=>{const p=P(v.policyId)||{}; return [policyName(p),p.insurer,p.policyNo,p.grade,v.plate,v.carName,v.model,v.chassisNo,v.firstReg,v.use,v.vehicleIns,v.vehicleAmount,v.deductible,v.driverLimit,v.premium,v.addedDate,v.notes];})]), 'text/csv');
+}
+function exportPoliciesCSV(){
+  download(`保険契約_${today()}.csv`, csv([['種類','契約名','保険会社','証券番号','始期','満期','年間保険料','払込方法','代理店','担当','代理店TEL','状態'],
+    ...state.policies.map(p=>[TYPES[p.type].label,policyName(p),p.insurer,p.policyNo,p.start,p.end,p.premium,p.payment,p.agent,p.agentPerson,p.agentTel,policyStatus(p).t])]), 'text/csv');
+}
+function exportChangesCSV(){
+  download(`入替履歴_${today()}.csv`, csv([['異動日','種類','契約','外した車両','外した車名','入れた車両','入れた車名','保険料差額','代理店連絡日','異動承認書受領日','メモ'],
+    ...state.changes.sort((a,b)=>(a.date||'').localeCompare(b.date||'')).map(c=>[c.date,c.kind,policyName(P(c.policyId)),c.outSnap?.plate,c.outSnap?.carName,c.inSnap?.plate,c.inSnap?.carName,c.premiumDiff,c.notified,c.endorsedDate,c.notes])]), 'text/csv');
+}
+
+/* =========================================================
+   モーダル
+   ========================================================= */
+function modal(html){ closeModal(); const o=document.createElement('div'); o.className='ov'; o.id='ov'; o.innerHTML=`<div class="modal">${html}</div>`; o.addEventListener('mousedown',e=>{ if(e.target===o) o.dataset.down='1'; }); document.body.appendChild(o); }
+function closeModal(){ const o=document.getElementById('ov'); if(o) o.remove(); }
+document.addEventListener('keydown', e=>{ if(e.key==='Escape') closeModal(); });
+window.addEventListener('hashchange', ()=>{ const h=location.hash.slice(1); if(h && h!==cur) go(h); });
+
+boot();
+</script>
+</body>
+</html>
